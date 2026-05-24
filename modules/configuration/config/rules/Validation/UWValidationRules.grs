@@ -1,0 +1,104 @@
+<?xml version="1.0"?>
+<!--
+  UWValidationRules.grs
+  =======================
+  Pre-bind validation rules for PolicyCenter submissions.
+  These run on policy save/quote to enforce data completeness
+  before underwriting evaluation can proceed.
+
+  Compatible: Guidewire PolicyCenter 9.x / 10.x / Cloud (Jasmine+)
+  Author    : Soumya | Senior Guidewire PolicyCenter Developer
+-->
+<RuleSet
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:noNamespaceSchemaLocation="../../../../../../ruleset.xsd"
+  name="UWValidationRules"
+  type="Validation"
+  entitytype="PolicyPeriod">
+
+  <Description>
+    Pre-bind validation rules ensuring submission data completeness
+    before underwriting evaluation and policy issuance.
+  </Description>
+
+  <!-- Rule 1: Named insured date of birth required -->
+  <Rule id="NamedInsuredDOBRequired"
+        name="Named Insured Date of Birth Required"
+        conditionType="Condition"
+        severity="Error"
+        active="true">
+    <Description>DOB is required for risk scoring and eligibility checks.</Description>
+    <Condition><![CDATA[
+      policyPeriod.PrimaryInsuredDisplayName != null
+      and policyPeriod.Policy.Account.PrimaryContact.DateOfBirth == null
+    ]]></Condition>
+    <Message><![CDATA[
+      DisplayKey.get("Web.UW.Validation.DOBRequired")
+    ]]></Message>
+  </Rule>
+
+  <!-- Rule 2: Prior loss history must be acknowledged -->
+  <Rule id="PriorLossHistoryAcknowledged"
+        name="Prior Loss History Must Be Disclosed"
+        conditionType="Condition"
+        severity="Error"
+        active="true">
+    <Description>Applicant must disclose any prior losses in the past 5 years.</Description>
+    <Condition><![CDATA[
+      policyPeriod.Policy.Account.PriorLossHistoryAcknowledged == false
+    ]]></Condition>
+    <Message><![CDATA[
+      DisplayKey.get("Web.UW.Validation.PriorLossHistoryRequired")
+    ]]></Message>
+  </Rule>
+
+  <!-- Rule 3: Base state must be set -->
+  <Rule id="BaseStateMustBeSet"
+        name="Base State Is Required"
+        conditionType="Condition"
+        severity="Error"
+        active="true">
+    <Description>Base state is required to evaluate jurisdiction eligibility.</Description>
+    <Condition><![CDATA[
+      policyPeriod.BaseState == null
+    ]]></Condition>
+    <Message><![CDATA[
+      DisplayKey.get("Web.UW.Validation.BaseStateRequired")
+    ]]></Message>
+  </Rule>
+
+  <!-- Rule 4: Warn if credit score not on file -->
+  <Rule id="CreditScoreRecommended"
+        name="Credit Score Not on File — Warning"
+        conditionType="Condition"
+        severity="Warning"
+        active="true">
+    <Description>Credit score improves risk scoring accuracy. Retrieve before quoting.</Description>
+    <Condition><![CDATA[
+      policyPeriod.Policy.Account.CreditScore == null
+    ]]></Condition>
+    <Message><![CDATA[
+      DisplayKey.get("Web.UW.Validation.CreditScoreRecommended")
+    ]]></Message>
+  </Rule>
+
+  <!-- Rule 5: Effective date cannot be backdated more than 30 days -->
+  <Rule id="EffectiveDateNotBackdated"
+        name="Effective Date Cannot Be Backdated More Than 30 Days"
+        conditionType="Condition"
+        severity="Error"
+        active="true">
+    <Description>Policy effective dates backdated more than 30 days require UW approval.</Description>
+    <Condition><![CDATA[
+      uses gw.api.util.DateUtil
+      policyPeriod.PeriodStart != null
+      and DateUtil.differenceBetweenDates(
+        policyPeriod.PeriodStart, DateUtil.currentDate(),
+        java.util.concurrent.TimeUnit.DAYS) > 30
+    ]]></Condition>
+    <Message><![CDATA[
+      DisplayKey.get("Web.UW.Validation.EffectiveDateBackdated")
+    ]]></Message>
+  </Rule>
+
+</RuleSet>

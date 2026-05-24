@@ -1,0 +1,79 @@
+<?xml version="1.0"?>
+<!--
+  UWAssignmentRules.grs
+  =======================
+  Routes new submissions to the correct UW queue based on
+  product line, TIV, and state.
+
+  Compatible: Guidewire PolicyCenter 9.x / 10.x / Cloud (Jasmine+)
+  Author    : Soumya | Senior Guidewire PolicyCenter Developer
+-->
+<RuleSet
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:noNamespaceSchemaLocation="../../../../../../ruleset.xsd"
+  name="UWAssignmentRules"
+  type="Assignment"
+  entitytype="PolicyPeriod">
+
+  <Description>
+    Routes submissions to UW queues by product, TIV, and jurisdiction.
+  </Description>
+
+  <!-- High TIV → Senior UW Queue -->
+  <Rule id="HighTIVToSeniorUW"
+        name="High TIV Submissions — Route to Senior UW Queue"
+        conditionType="Condition"
+        active="true"
+        priority="1">
+    <Condition><![CDATA[
+      uses gw.underwriting.UWEligibilityHelper
+      UWEligibilityHelper.getTotalInsuredValue(policyPeriod) > 1000000bd
+    ]]></Condition>
+    <AssignmentAction><![CDATA[
+      policyPeriod.UWIssueSet.assignToGroup("Senior UW Queue")
+    ]]></AssignmentAction>
+  </Rule>
+
+  <!-- Personal Auto → Auto UW Queue -->
+  <Rule id="PersonalAutoToAutoUW"
+        name="Personal Auto Submissions — Route to Auto UW Queue"
+        conditionType="Condition"
+        active="true"
+        priority="2">
+    <Condition><![CDATA[
+      policyPeriod.Policy.ProductCode == "PersonalAuto"
+    ]]></Condition>
+    <AssignmentAction><![CDATA[
+      policyPeriod.UWIssueSet.assignToGroup("Auto UW Queue")
+    ]]></AssignmentAction>
+  </Rule>
+
+  <!-- Homeowners → Property UW Queue -->
+  <Rule id="HomeownersToPropertyUW"
+        name="Homeowners Submissions — Route to Property UW Queue"
+        conditionType="Condition"
+        active="true"
+        priority="3">
+    <Condition><![CDATA[
+      policyPeriod.Policy.ProductCode == "Homeowners"
+    ]]></Condition>
+    <AssignmentAction><![CDATA[
+      policyPeriod.UWIssueSet.assignToGroup("Property UW Queue")
+    ]]></AssignmentAction>
+  </Rule>
+
+  <!-- Default → General UW Queue -->
+  <Rule id="DefaultUWAssignment"
+        name="Default — Route to General UW Queue"
+        conditionType="Condition"
+        active="true"
+        priority="99">
+    <Condition><![CDATA[
+      true
+    ]]></Condition>
+    <AssignmentAction><![CDATA[
+      policyPeriod.UWIssueSet.assignToGroup("General UW Queue")
+    ]]></AssignmentAction>
+  </Rule>
+
+</RuleSet>

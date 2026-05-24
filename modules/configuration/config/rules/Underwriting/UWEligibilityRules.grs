@@ -1,0 +1,215 @@
+<?xml version="1.0"?>
+<!--
+  UWEligibilityRules.grs
+  ========================
+  Guidewire PolicyCenter — Underwriting Eligibility Rules
+
+  Evaluates each submission against UW eligibility criteria.
+  Rules result in one of three outcomes:
+    - APPROVE  : Submission meets all criteria, proceed to bind
+    - REFER    : Submission needs UW review before binding
+    - DECLINE  : Submission does not meet eligibility, cannot bind
+
+  Execution: Rules run top-to-bottom. First matching decline wins.
+  Compatible: Guidewire PolicyCenter 9.x / 10.x / Cloud (Jasmine+)
+  Author    : Soumya | Senior Guidewire PolicyCenter Developer
+-->
+<RuleSet
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:noNamespaceSchemaLocation="../../../../../../ruleset.xsd"
+  name="UWEligibilityRules"
+  type="Underwriting"
+  entitytype="PolicyPeriod">
+
+  <Description>
+    Underwriting eligibility rules for PolicyCenter submissions.
+    Evaluates risk factors to approve, refer, or decline submissions.
+  </Description>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       RULE 1: Decline — Prior Losses Exceed Threshold (3+ in 5 years)
+       ═══════════════════════════════════════════════════════════════ -->
+  <Rule
+    id="DeclinePriorLossesExceedThreshold"
+    name="Decline — Three or More Prior Losses in Five Years"
+    conditionType="Condition"
+    active="true"
+    priority="1">
+    <Description>
+      Submissions with 3 or more prior losses in the past 5 years are
+      automatically declined. This represents unacceptable loss frequency.
+    </Description>
+    <Condition><![CDATA[
+      uses gw.underwriting.UWEligibilityHelper
+      UWEligibilityHelper.getPriorLossCount(policyPeriod, 5) >= 3
+    ]]></Condition>
+    <UWIssueAction type="Decline"><![CDATA[
+      uses gw.underwriting.UWActivityHelper
+      UWActivityHelper.createDeclineActivity(policyPeriod,
+        "Prior Loss Frequency — Decline",
+        "Submission declined: 3 or more prior losses in the past 5 years.")
+    ]]></UWIssueAction>
+  </Rule>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       RULE 2: Decline — Prior DUI within 3 Years (Auto)
+       ═══════════════════════════════════════════════════════════════ -->
+  <Rule
+    id="DeclineDUIWithinThreeYears"
+    name="Decline — DUI Conviction Within Three Years (Auto)"
+    conditionType="Condition"
+    active="true"
+    priority="2">
+    <Description>
+      Auto submissions where any listed driver has a DUI conviction
+      within the past 3 years are automatically declined.
+    </Description>
+    <Condition><![CDATA[
+      uses gw.underwriting.UWEligibilityHelper
+      policyPeriod.Policy.ProductCode == "PersonalAuto"
+      and UWEligibilityHelper.hasDriverWithDUI(policyPeriod, 3)
+    ]]></Condition>
+    <UWIssueAction type="Decline"><![CDATA[
+      uses gw.underwriting.UWActivityHelper
+      UWActivityHelper.createDeclineActivity(policyPeriod,
+        "DUI Conviction — Decline",
+        "Submission declined: DUI conviction within 3 years on listed driver.")
+    ]]></UWIssueAction>
+  </Rule>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       RULE 3: Decline — Property in Excluded Territory
+       ═══════════════════════════════════════════════════════════════ -->
+  <Rule
+    id="DeclineExcludedTerritory"
+    name="Decline — Risk Located in Excluded Territory"
+    conditionType="Condition"
+    active="true"
+    priority="3">
+    <Description>
+      Property risks located in excluded geographic territories
+      (coastal flood zones, wildfire zones) are automatically declined.
+    </Description>
+    <Condition><![CDATA[
+      uses gw.underwriting.UWEligibilityHelper
+      UWEligibilityHelper.isInExcludedTerritory(policyPeriod)
+    ]]></Condition>
+    <UWIssueAction type="Decline"><![CDATA[
+      uses gw.underwriting.UWActivityHelper
+      UWActivityHelper.createDeclineActivity(policyPeriod,
+        "Excluded Territory — Decline",
+        "Submission declined: Risk property is located in an excluded territory.")
+    ]]></UWIssueAction>
+  </Rule>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       RULE 4: Refer — Risk Score Above 70 (High Risk)
+       ═══════════════════════════════════════════════════════════════ -->
+  <Rule
+    id="ReferHighRiskScore"
+    name="Refer — Risk Score Above 70"
+    conditionType="Condition"
+    active="true"
+    priority="4">
+    <Description>
+      Submissions with a calculated risk score above 70 are referred
+      to an underwriter for manual review before binding is allowed.
+    </Description>
+    <Condition><![CDATA[
+      uses gw.underwriting.UWRiskScoringHelper
+      UWRiskScoringHelper.calculateRiskScore(policyPeriod) > 70
+    ]]></Condition>
+    <UWIssueAction type="Referral"><![CDATA[
+      uses gw.underwriting.UWActivityHelper
+      uses gw.underwriting.UWRiskScoringHelper
+      var score = UWRiskScoringHelper.calculateRiskScore(policyPeriod)
+      UWActivityHelper.createReferralActivity(policyPeriod,
+        "High Risk Score — UW Review Required",
+        "Submission risk score: " + score + ". Requires underwriter approval before binding.",
+        score)
+    ]]></UWIssueAction>
+  </Rule>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       RULE 5: Refer — Total Insured Value Exceeds $1M
+       ═══════════════════════════════════════════════════════════════ -->
+  <Rule
+    id="ReferHighTIV"
+    name="Refer — Total Insured Value Exceeds One Million Dollars"
+    conditionType="Condition"
+    active="true"
+    priority="5">
+    <Description>
+      Submissions where the Total Insured Value (TIV) exceeds $1,000,000
+      require senior underwriter review due to high financial exposure.
+    </Description>
+    <Condition><![CDATA[
+      uses gw.underwriting.UWEligibilityHelper
+      UWEligibilityHelper.getTotalInsuredValue(policyPeriod) > 1000000bd
+    ]]></Condition>
+    <UWIssueAction type="Referral"><![CDATA[
+      uses gw.underwriting.UWActivityHelper
+      uses gw.underwriting.UWEligibilityHelper
+      var tiv = UWEligibilityHelper.getTotalInsuredValue(policyPeriod)
+      UWActivityHelper.createReferralActivity(policyPeriod,
+        "High TIV — Senior UW Review Required",
+        "Total Insured Value of $" + tiv + " exceeds $1M threshold. Refer to Senior UW.",
+        85)
+    ]]></UWIssueAction>
+  </Rule>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       RULE 6: Refer — New Business in Non-Admitted State
+       ═══════════════════════════════════════════════════════════════ -->
+  <Rule
+    id="ReferNonAdmittedState"
+    name="Refer — New Business Submission in Non-Admitted State"
+    conditionType="Condition"
+    active="true"
+    priority="6">
+    <Description>
+      New business submissions in non-admitted states require compliance
+      review to ensure surplus lines requirements are met.
+    </Description>
+    <Condition><![CDATA[
+      uses gw.underwriting.UWEligibilityHelper
+      policyPeriod.NewTerm == true
+      and UWEligibilityHelper.isNonAdmittedState(policyPeriod.BaseState)
+    ]]></Condition>
+    <UWIssueAction type="Referral"><![CDATA[
+      uses gw.underwriting.UWActivityHelper
+      UWActivityHelper.createReferralActivity(policyPeriod,
+        "Non-Admitted State — Compliance Review",
+        "New business in non-admitted state " + policyPeriod.BaseState.DisplayName
+          + ". Surplus lines filing required.",
+        60)
+    ]]></UWIssueAction>
+  </Rule>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       RULE 7: Refer — Prior Carrier Cancellation (Non-Pay)
+       ═══════════════════════════════════════════════════════════════ -->
+  <Rule
+    id="ReferPriorCancellationNonPay"
+    name="Refer — Prior Policy Cancelled for Non-Payment"
+    conditionType="Condition"
+    active="true"
+    priority="7">
+    <Description>
+      Submissions where the account has a prior policy cancelled for
+      non-payment are referred for credit and payment history review.
+    </Description>
+    <Condition><![CDATA[
+      uses gw.underwriting.UWEligibilityHelper
+      UWEligibilityHelper.hasPriorCancellationNonPay(policyPeriod)
+    ]]></Condition>
+    <UWIssueAction type="Referral"><![CDATA[
+      uses gw.underwriting.UWActivityHelper
+      UWActivityHelper.createReferralActivity(policyPeriod,
+        "Prior Cancellation (Non-Pay) — Review Required",
+        "Account has a prior policy cancelled for non-payment. Review payment history.",
+        55)
+    ]]></UWIssueAction>
+  </Rule>
+
+</RuleSet>
